@@ -119,7 +119,7 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         super.onCreate(savedInstanceState)
 
         screen = ScreenUtils(this, config)
-        updater = Updater(this)
+        updater = Updater(this, config)
         permissions = Permissions(this, deviceManager, this)
 
         var keepSplashScreen = true
@@ -826,9 +826,14 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
             if (updater.isUpdateAvailable(config.minRequiredApkVersion)) {
                 Timber.d("Update available - ${updater.latestRelease.downloadURL}")
 
+                val source = if (updater.hasCustomUpdateUrl()) {
+                    "from ${updater.latestRelease.downloadURL}"
+                } else {
+                    "this version"
+                }
                 val a = VADialog(
                     title = "Update Required",
-                    message = "You require a minimum of v${config.minRequiredApkVersion} of this app to connect to your server.  Do you wish to download and install this version now?",
+                    message = "You require a minimum of v${config.minRequiredApkVersion} of this app to connect to your server.  Do you wish to download and install $source now?",
                     confirmCallback = {
                         downloadAndInstallUpdate()
                     },
@@ -855,10 +860,26 @@ class MainActivity : AppCompatActivity(), EventListener, ComponentCallbacks2 {
         }
     }
 
-    @SuppressLint("RequestInstallPackagesPolicy")
-    @Suppress("DEPRECATION")
     private fun downloadAndInstallUpdate() {
         setStatus(getString(R.string.status_downloading_update))
+        lifecycleScope.launch {
+            // Make sure we know where to download from. This is needed when the
+            // update is triggered directly from Home Assistant (no prior check) or
+            // when a custom URL has been set since the last check.
+            if (updater.latestRelease.downloadURL == "" || updater.hasCustomUpdateUrl()) {
+                try {
+                    updater.resolveRelease()
+                } catch (ex: Exception) {
+                    Timber.e("Error resolving update release - ${ex.message}")
+                }
+            }
+            requestDownloadAndInstall()
+        }
+    }
+
+    @SuppressLint("RequestInstallPackagesPolicy")
+    @Suppress("DEPRECATION")
+    private fun requestDownloadAndInstall() {
         updater.requestDownload { uri ->
             if (uri != "") {
                 Timber.d("Download complete = $uri")

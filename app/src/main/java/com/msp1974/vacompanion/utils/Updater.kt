@@ -28,10 +28,30 @@ data class LatestRelease(
     var downloadURL: String = ""
 )
 
-class Updater(val context: Context) {
+/** Version marker used when downloading from a custom URL where the version is unknown. */
+const val CUSTOM_VERSION = "custom"
+
+class Updater(val context: Context, private val config: APPConfig) {
     private val log = Logger()
     private val client = HttpClientProvider().get()
     var latestRelease: LatestRelease = LatestRelease("0.0.0", "")
+
+    /** True when Home Assistant has supplied a custom APK download URL. */
+    fun hasCustomUpdateUrl(): Boolean = config.apkUpdateUrl.isNotBlank()
+
+    /**
+     * Resolve the release to download. If a custom APK URL has been set from
+     * Home Assistant it is used directly (version unknown), otherwise the
+     * GitHub release matching [version] (or the latest release if blank) is used.
+     */
+    suspend fun resolveRelease(version: String = ""): LatestRelease {
+        if (hasCustomUpdateUrl()) {
+            latestRelease = LatestRelease(CUSTOM_VERSION, config.apkUpdateUrl)
+            Timber.d("Using custom APK update URL: ${latestRelease.downloadURL}")
+            return latestRelease
+        }
+        return if (version != "") getVersionRelease(version) else getLatestRelease()
+    }
 
     private fun getDownloadLink(data: JsonObject): String {
         try {
@@ -77,10 +97,10 @@ class Updater(val context: Context) {
     suspend fun isUpdateAvailable(version: String = ""): Boolean {
         var release: LatestRelease
         try {
-            if (version != "") {
-                release = getVersionRelease(version)
-            } else {
-                release = getLatestRelease()
+            release = resolveRelease(version)
+            // A custom URL carries no version information, so assume an update is available
+            if (release.version == CUSTOM_VERSION) {
+                return release.downloadURL != ""
             }
             if (release.version != "0.0.0") {
                 val installed = context.packageManager.getPackageInfo(

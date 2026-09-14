@@ -164,7 +164,7 @@ class VAViewModel @Inject constructor(
     var permissions: Permissions = Permissions(application.applicationContext, deviceManager)
     val network = Network(application.applicationContext)
     val customFileDownloader = CustomFileDownloader(application, deviceManager)
-    val updater = Updater(application.applicationContext)
+    val updater = Updater(application.applicationContext, config)
 
     init {
         _vacaState.value = State()
@@ -495,8 +495,26 @@ class VAViewModel @Inject constructor(
     fun checkForUpdate() {
         viewModelScope.launch {
             try {
-                val latest = updater.getLatestRelease(forceUpdate = true)
                 val current = deviceInfo.software.appVersion
+
+                if (updater.hasCustomUpdateUrl()) {
+                    val release = updater.resolveRelease()
+                    showUpdateDialog(
+                        VADialog(
+                            title = "Custom Update",
+                            message = "A custom update URL has been set in Home Assistant:\n${release.downloadURL}\n\nThe version cannot be checked. Would you like to download and install it now (currently v$current)?",
+                            confirmText = "Update",
+                            dismissText = "Cancel",
+                            confirmCallback = {
+                                BroadcastSender.sendBroadcast(config.context, BroadcastSender.RUN_UPDATE)
+                            },
+                            dismissCallback = {}
+                        )
+                    )
+                    return@launch
+                }
+
+                val latest = updater.getLatestRelease(forceUpdate = true)
 
                 if (updater.isUpdateAvailable()) {
                     showUpdateDialog(

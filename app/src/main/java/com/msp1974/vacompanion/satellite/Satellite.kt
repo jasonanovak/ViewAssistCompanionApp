@@ -592,6 +592,7 @@ abstract class Satellite(var context: Context, val deviceManager: DeviceManager,
                     BroadcastSender.sendBroadcast(context, BroadcastSender.TOAST_MESSAGE, msg)
                 }
                 "refresh" -> config.eventBroadcaster.notifyEvent(Event("refresh", "", ""))
+                "update-app" -> BroadcastSender.sendBroadcast(context, BroadcastSender.RUN_UPDATE)
                 "wake" -> scope.launch {
                     handleWakeWordDetection(WakeWordEngineProvider.WakeWordDetection(
                         wakeWordId = "manual_wake",
